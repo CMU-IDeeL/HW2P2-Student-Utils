@@ -53,37 +53,60 @@ def build_usage_values(num_samples: int) -> List[str]:
 
 def load_cls_image_paths_file_order(cls_test_root: str) -> List[str]:
     """
-    Load classification test image paths in filename order.
+    Load classification test image paths in numeric filename order.
 
-    Expected filenames:
-        test_000000.jpg
-        test_000001.jpg
-        ...
+    Missing indices are allowed because duplicate images were removed
+    during dataset deduplication.
+
+    The deduplicated classification test set must contain exactly
+    43,097 images.
     """
     images_dir = os.path.join(cls_test_root, "images")
 
     if not os.path.isdir(images_dir):
         raise FileNotFoundError(f"Image directory not found: {images_dir}")
 
-    image_names = sorted(
+    image_names = [
         name
         for name in os.listdir(images_dir)
         if name.lower().endswith((".jpg", ".jpeg", ".png"))
-    )
+    ]
 
     if not image_names:
         raise RuntimeError(f"No images found in: {images_dir}")
 
-    numbers = [
-        int(os.path.splitext(name)[0].split("_")[-1])
-        for name in image_names
-    ]
+    # Extract the original numeric index from test_XXXXXX.jpg
+    try:
+        numbers_and_names = [
+            (
+                int(os.path.splitext(name)[0].split("_")[-1]),
+                name,
+            )
+            for name in image_names
+        ]
+    except ValueError as e:
+        raise ValueError(
+            "Classification test filenames must follow the format "
+            "test_XXXXXX.jpg."
+        ) from e
 
-    expected_numbers = list(range(len(image_names)))
+    # Keep inference order consistent with the original numeric file order.
+    numbers_and_names.sort(key=lambda x: x[0])
 
-    assert numbers == expected_numbers, (
-        "Test images are not consecutively numbered as "
-        "test_000000, test_000001, ..."
+    numbers = [number for number, _ in numbers_and_names]
+    image_names = [name for _, name in numbers_and_names]
+
+    # Exact expected size of the deduplicated test set.
+    EXPECTED_NUM_IMAGES = 43097
+
+    assert len(image_names) == EXPECTED_NUM_IMAGES, (
+        f"Expected {EXPECTED_NUM_IMAGES:,} classification test images "
+        f"after deduplication, but found {len(image_names):,}."
+    )
+
+    # Missing indices are allowed, but duplicate numeric IDs are not.
+    assert len(numbers) == len(set(numbers)), (
+        "Duplicate classification test image indices found."
     )
 
     print(f"Loaded {len(image_names):,} classification test images")
@@ -94,7 +117,6 @@ def load_cls_image_paths_file_order(cls_test_root: str) -> List[str]:
         os.path.join(images_dir, name)
         for name in image_names
     ]
-
 
 @torch.no_grad()
 def run_cls_inference_file_order(
