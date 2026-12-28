@@ -9,7 +9,7 @@ import torch
 import torch.nn.functional as F
 from torch.utils.data import DataLoader
 from torchvision.io import decode_image
-from tqdm import tqdm
+from tqdm.auto import tqdm
 
 PUBLIC_RATIO = 0.40
 RANDOM_SEED = 11785
